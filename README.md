@@ -11,6 +11,10 @@ Memakai alamat `@gmail.com` di form email berbeda dari tombol OAuth **Continue w
 
 Maksimum 4 panel manual. **Muat ulang**, **Tutup**, dan **Daftar HP** hanya berlaku ke panel yang dipilih dan bisa mengakhiri tampilan streaming di panel itu. Batas jumlah stream ditentukan penyedia.
 
+## Baru di 0.2.0
+- **Lab QA lokal** membuka simulator offline terpisah. Centang pengikut untuk tap/swipe dari HP 1. Pause membatalkan gesture aktif, Resume tidak memutar ulang input. Pilihan target bulk paste terpisah dari pilihan pengikut. Pilih misalnya HP 1 dan HP 3, isi dua baris, lihat pratinjau, lalu terapkan. Tidak mengirim input ke SeaPhone.
+- **Drop ke Files:** dari satu perangkat, buka menu resmi **File Upload**, lalu tarik satu file dari Explorer ke dalam panel itu. SeaDesk mencoba memilih tab Files, menambahkan file, dan memulai item baru melalui kontrol resmi. Tidak membuka menu Apps atau meminta instalasi. Jika tidak mengenali tujuan/tab, drop ditolak. Status transfer dan keputusan vendor atas file tetap ditentukan SeaPhone. Tidak ada jaminan transfer lebih cepat. Belum diuji pada perangkat live.
+
 ## Build dan uji
 Dari folder sumber di Windows x64 dengan toolchain Rust MSVC dan Windows SDK:
 

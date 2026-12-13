@@ -30,7 +30,35 @@ fn cell(i: usize, n: usize, w: u32, h: u32) -> (u32, u32, u32, u32) {
         hh * ((i / c) + 1) / r - y,
     )
 }
+fn lab() -> Result<(), Box<dyn std::error::Error>> {
+    let ev = EventLoopBuilder::<()>::with_user_event().build();
+    let win = WindowBuilder::new()
+        .with_title("SeaDesk | Lab QA lokal")
+        .with_inner_size(LogicalSize::new(1050, 780))
+        .build(&ev)?;
+    let view = WebViewBuilder::new()
+        .with_incognito(true)
+        .with_html(include_str!("lab.html"))
+        .with_navigation_handler(|url| url == "about:blank" || url.starts_with("data:text/html"))
+        .build(&win)?;
+    ev.run(move |event, _, flow| {
+        let _keep = (&view, &win);
+        *flow = ControlFlow::Wait;
+        if matches!(
+            event,
+            Event::WindowEvent {
+                event: WindowEvent::CloseRequested,
+                ..
+            }
+        ) {
+            *flow = ControlFlow::Exit;
+        }
+    });
+}
 fn run() -> Result<(), Box<dyn std::error::Error>> {
+    if env::args().any(|a| a == "--qa-lab") {
+        return lab();
+    }
     let smoke = env::args().any(|a| a == "--smoke-test");
     let profile = if smoke {
         env::temp_dir().join(format!("SeaDeskRust-Test-{}", std::process::id()))
@@ -79,6 +107,13 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             Event::UserEvent(cmd) => {
                 match cmd.as_str() {
                     "ready" => {}
+                    "lab" if !smoke => {
+                        if let Err(e) = env::current_exe()
+                            .and_then(|exe| std::process::Command::new(exe).arg("--qa-lab").spawn())
+                        {
+                            win.set_title(&format!("Lab gagal: {e}"));
+                        }
+                    }
                     "external" if !smoke => {
                         let _ = std::process::Command::new("explorer.exe").arg(HOME).spawn();
                     }
@@ -97,7 +132,12 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                                     }
                                 });
                         } else {
-                            b = b.with_url(HOME);
+                            b = b
+                                .with_initialization_script_for_main_only(
+                                    include_str!("files-drop.js"),
+                                    true,
+                                )
+                                .with_url(HOME);
                         }
                         match b.build_as_child(&win) {
                             Ok(view) => panels.push((seq, view)),

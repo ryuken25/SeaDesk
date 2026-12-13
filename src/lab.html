@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'none'; form-action 'none'; base-uri 'none'">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SeaDesk · Lab QA lokal</title>
+<style>
+:root { color-scheme:light; font:15px/1.5 system-ui,sans-serif; color:#183044; background:#f4f7fa }
+* { box-sizing:border-box } body { max-width:1100px; padding:18px 24px; margin:auto } h1,h2,h3,p { margin:0 0 .4rem } h1 { font-size:1.75rem } h2 { font-size:1.15rem } h3 { font-size:1rem }
+section { margin:14px 0; padding:14px; background:white; border:1px solid #b8c7d2; border-radius:9px }
+.controls { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin:.6rem 0 } button,textarea { font:inherit } button { padding:5px 12px; cursor:pointer } button:disabled { cursor:default }
+#mode { font-weight:bold; color:#0b5762 } .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(160px,1fr)); gap:12px }
+.pad { display:block; width:100%; height:105px; margin:4px 0; background:#e8eef3; border:1px solid #718595; border-radius:5px } #leader-pad { touch-action:none; user-select:none; cursor:crosshair; background:#dcf3ee }
+line { stroke:#176076; stroke-width:3; vector-effect:non-scaling-stroke; stroke-linecap:round } circle { fill:#0d5462 } output { display:block; overflow-wrap:anywhere } .value { white-space:pre-wrap; color:#354b5b } textarea { width:100%; padding:6px } #mapping { white-space:pre-wrap; overflow-wrap:anywhere; margin:.35em 0 }
+</style>
+</head>
+<body>
+<header><h1>Lab QA lokal</h1><p><strong>Simulasi HTML saja.</strong> Panel di bawah adalah mock, bukan HP atau panel SeaPhone. Tidak ada koneksi perangkat. Menutup lab menghapus hasil.</p></header>
+<section aria-labelledby="gestures"><h2 id="gestures">Tap dan swipe</h2>
+<p>Centang pengikut, lalu ketuk atau seret di bidang Pemimpin. Hanya gestur yang selesai diterapkan. Pause membatalkan gestur; Resume tidak mengulang input.</p>
+<div class="controls"><span id="mode" role="status"></span><button id="pause" type="button">Pause</button><button id="resume" type="button">Resume</button></div>
+<div class="grid" id="pads"></div></section>
+<section aria-labelledby="bulk"><h2 id="bulk">Tempel massal (lokal)</h2>
+<fieldset><legend>Tujuan teks (terpisah dari pengikut gestur)</legend><div class="controls" id="paste-targets"></div></fieldset>
+<label for="lines">Satu baris per HP mock yang dicentang, sesuai urutan nomor. Baris kosong (termasuk di akhir) dihitung; kolom kosong berarti nol baris.</label>
+<textarea id="lines" rows="3" placeholder="Teks untuk HP mock pertama yang dicentang"></textarea>
+<div class="controls"><button type="button" id="preview">Pratinjau pemetaan</button><button type="button" id="apply" disabled>Terapkan ke mock</button></div>
+<p role="status" id="note"></p><ol id="mapping"></ol></section>
+<script>
+'use strict';
+(() => {
+  const $ = id => document.getElementById(id);
+  const svgNS = 'http://www.w3.org/2000/svg';
+  const make = (tag, text) => Object.assign(document.createElement(tag), {textContent:text});
+  const panels = Array.from({length:4}, (_, i) => {
+    const hp = `HP${i+1}`, name = `${hp} · ${i ? 'Pengikut' : 'Pemimpin'}`;
+    const bulk = document.createElement('input'); bulk.type = 'checkbox'; bulk.id = `bulk-${i+1}`;
+    const bulkLabel = make('label', hp); bulkLabel.prepend(bulk,' '); $('paste-targets').append(bulkLabel);
+    const card = document.createElement('article');
+    const heading = make('h3', name);
+    let check;
+    if (i) {
+      check = document.createElement('input'); check.type = 'checkbox'; check.id = `follow-${i}`;
+      const label = make('label', name); label.prepend(check, ' '); heading.replaceChildren(label);
+    }
+    const pad = document.createElementNS(svgNS, 'svg');
+    pad.classList.add('pad'); pad.id = i ? `pad-${i}` : 'leader-pad';
+    pad.setAttribute('viewBox','0 0 100 100'); pad.setAttribute('preserveAspectRatio','none');
+    pad.setAttribute('role','img'); pad.setAttribute('aria-label',`Bidang mock ${name}`);
+    const result = make('output','0 gestur'); result.id = `result-${i}`;
+    card.append(heading,pad,result);
+    const value = make('output','Teks: —'); value.id = `value-${i}`; value.className = 'value';
+    card.append(value);
+    $('pads').append(card);
+    return {name,hp,check,bulk,pad,result,value,count:0};
+  });
+  const leader = panels[0].pad;
+  const targets = () => panels.slice(1).filter(p => p.check.checked);
+  let paused = false, active = null, preview = null;
+  function invalidate(message = 'Buat pratinjau sebelum menerapkan teks.') {
+    preview = null; $('mapping').replaceChildren(); $('apply').disabled = true; $('note').textContent = message;
+  }
+  function cancel() {
+    if (!active) return;
+    const {id} = active; active = null;
+    if (leader.hasPointerCapture(id)) leader.releasePointerCapture(id);
+  }
+  function renderMode() {
+    $('mode').textContent = paused ? 'Dijeda' : 'Aktif'; $('pause').disabled = paused;
+    $('resume').disabled = !paused; $('preview').disabled = paused;
+  }
+  function setPaused(next) {
+    if (paused === next) return;
+    paused = next; cancel(); invalidate(next ? 'Dijeda. Tidak ada input dalam antrean.' : undefined); renderMode();
+  }
+  $('pause').onclick = () => setPaused(true); $('resume').onclick = () => setPaused(false);
+  for (const p of panels.slice(1)) p.check.onchange = cancel;
+  const bulkTargets = () => panels.filter(p => p.bulk.checked);
+  for (const p of panels) p.bulk.onchange = () => invalidate();
+  window.addEventListener('blur', cancel);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) cancel(); });
+  const point = e => {
+    const r = leader.getBoundingClientRect();
+    const pct = (n, size) => Math.round(Math.max(0, Math.min(100, 100*n/size)));
+    return {x:pct(e.clientX-r.left,r.width), y:pct(e.clientY-r.top,r.height)};
+  };
+  leader.onpointerdown = e => {
+    if (paused || active || e.button !== 0 || !e.isPrimary) return;
+    leader.setPointerCapture(e.pointerId);
+    active = {id:e.pointerId,start:point(e),x:e.clientX,y:e.clientY,swipe:false,followers:targets()};
+  };
+  function track(e) {
+    if (!active || active.id !== e.pointerId) return;
+    active.swipe ||= Math.hypot(e.clientX-active.x,e.clientY-active.y) >= 8;
+  }
+  leader.onpointermove = track;
+  leader.onpointercancel = leader.onlostpointercapture = e => { if (active?.id === e.pointerId) cancel(); };
+  function draw(p,start,end,swipe) {
+    const shape = (tag, attrs) => {
+      const el = document.createElementNS(svgNS,tag);
+      for (const [key,v] of Object.entries(attrs)) el.setAttribute(key,v);
+      return el;
+    };
+    p.pad.replaceChildren();
+    if (swipe) p.pad.append(shape('line',{x1:start.x,y1:start.y,x2:end.x,y2:end.y}));
+    p.pad.append(shape('circle',{cx:end.x,cy:end.y,r:2}));
+    const at = pos => `${pos.x}%, ${pos.y}%`;
+    p.result.textContent = `${++p.count} gestur · ${swipe ? 'Swipe '+at(start)+' →' : 'Tap'} ${at(end)}`;
+  }
+  leader.onpointerup = e => {
+    if (paused || active?.id !== e.pointerId) return;
+    track(e); const {start,swipe,followers} = active, end = point(e); cancel();
+    draw(panels[0],start,end,swipe);
+    for (const p of followers) if (p.check.checked) draw(p,start,end,swipe);
+  };
+  $('lines').oninput = () => invalidate();
+  $('preview').onclick = () => {
+    if (paused) return;
+    const raw = $('lines').value, lines = raw === '' ? [] : raw.split(/\r\n|\n|\r/), selected = bulkTargets();
+    invalidate();
+    if (!selected.length) { $('note').textContent = 'Centang setidaknya satu HP mock untuk teks.'; return; }
+    if (lines.length !== selected.length) {
+      $('note').textContent = `Diblokir: ${lines.length} baris untuk ${selected.length} tujuan. Tidak ada teks diterapkan.`; return;
+    }
+    preview = {raw,lines,selected};
+    selected.forEach((p,i) => $('mapping').append(make('li',`Baris ${i+1} → ${p.hp}: ${lines[i] || '(baris kosong)'}`)));
+    $('note').textContent = 'Periksa pemetaan berikut.'; $('apply').disabled = false;
+  };
+  $('apply').onclick = () => {
+    if (paused || !preview) return;
+    const current = bulkTargets(), {raw,lines,selected} = preview;
+    if (raw !== $('lines').value || current.length !== selected.length || current.some((p,i) => p !== selected[i])) {
+      invalidate('Pemetaan berubah. Buat pratinjau baru.'); return;
+    }
+    selected.forEach((p,i) => { p.value.textContent = `Teks: ${lines[i] || '(baris kosong)'}`; });
+    invalidate('Teks diterapkan ke mock yang dipratinjau.');
+  };
+  invalidate(); renderMode();
+})();
+</script>
+</body>
+</html>
