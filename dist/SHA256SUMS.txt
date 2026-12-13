@@ -1,0 +1,2 @@
+902fd262ffa3dbcf23aae76752377397a64430baf2755d46ef106a30fbca79d4  seadesk-rust.exe
+1d2d5e33cd9bbd17b06bde08c02294e066ac81ca1035daa94b96a748004a0177  SeaDesk-Rust-Windows-x64.zip

@@ -1,0 +1,11 @@
+[package]
+name = "seadesk-rust"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+tao = "0.34"
+wry = { version = "0.53", default-features = false }
+
+[profile.release]
+strip = true
